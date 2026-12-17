@@ -1,0 +1,9 @@
+services:
+  game:
+    build: .
+    ports:
+      - "8080:8080"
+    volumes:
+      - games:/data
+volumes:
+  games:

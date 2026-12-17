@@ -1,0 +1,9 @@
+*
+!requirements.txt
+!static/
+!static/**
+!server.py
+!engine.py
+!bots.py
+!client.tsx
+!package*.json
