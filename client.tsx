@@ -30,8 +30,8 @@ function Captures({g}:{g:Table}){
         <strong>{i===g.me?'You':g.names[i]}</strong>
         <div className="loot" aria-label={cards.map(face).join(' ')||'None'}>
           {!cards.length&&'—'}
-          {cards.filter(c=>c[1]!=='H').map(c=><span key={c} className={c==='JD'?'ruby':''}>{face(c)}</span>)}
-          {!!hearts.length&&<span className="ruby">♥ {hearts.map(c=>c[0]==='T'?'10':c[0]).join(' ')}</span>}
+          {cards.filter(c=>c[1]!=='H').map(c=><span key={c} data-card={c} className={c==='JD'?'ruby':''}>{face(c)}</span>)}
+          {!!hearts.length&&<span className="ruby">♥ {hearts.map(c=><span key={c} data-card={c}>{c[0]==='T'?'10':c[0]} </span>)}</span>}
         </div>
         <b className={n<0?'negative':n>0?'positive':''}>{points(n)}</b>
         <span>{points(g.totals[i])}</span>
@@ -40,10 +40,42 @@ function Captures({g}:{g:Table}){
   </section>
 }
 
+function Sheep(){
+  return <svg className="sheep" viewBox="0 0 100 106" aria-hidden="true" stroke="#342e32" strokeWidth="3" strokeLinejoin="round">
+    <path fill="#ba3c35" d="M50 1 94 52 50 105 6 52Z"/>
+    <path fill="#fffdf4" d="M20 61Q3 51 16 38Q10 20 30 21Q38 5 50 15Q68 6 72 22Q93 20 86 39Q99 54 82 62Q85 81 68 80Q50 97 34 80Q14 82 20 61Z"/>
+    <path fill="#54434a" d="M30 44Q12 35 6 53Q19 67 30 54C30 94 70 94 70 54Q83 67 94 53Q88 35 70 44Q50 26 30 44Z"/>
+    <path fill="#fffdf4" d="M26 41Q19 22 38 26Q49 12 61 26Q81 21 74 40Q68 52 58 43Q50 55 40 43Q29 50 26 41Z"/>
+    <g fill="white" stroke="none"><circle cx="39" cy="56" r="3"/><circle cx="61" cy="56" r="3"/></g>
+    <path stroke="#f2b3a0" fill="none" d="M45 65L50 69L55 65M50 69V74"/>
+  </svg>
+}
+
+const rankOrder='23456789TJQKA'
+const cardRank=(c:string)=>rankOrder.indexOf(c[0])
+const suitRank=(c:string)=>'SHCD'.indexOf(c[1])
+function CardInfo({c,shown}:{c:string,shown:string[]}){
+  const heart=c[1]==='H'
+  const doubled=shown.includes(heart?'AH':c)
+  const factor=doubled?2:1
+  const cost=[0,0,0,10,10,10,10,10,10,20,30,40,50][cardRank(c)]
+  const title=heart?'Heart':c==='JD'?'Sheep':c==='QS'?'Pig':c==='TC'?'Transformer':'Opening card'
+  const value=heart?points(-cost*factor):c==='JD'?points(100*factor):c==='QS'?points(-100*factor):c==='TC'?'×'+2*factor:'0'
+  return <div className="cardInfo"><Card c={c}/><small>{face(c)} · {doubled?'EXPOSED EFFECT':'BASE VALUE'}</small>
+    <h2>{title} · {value}</h2>
+    <p>{heart?'Collect all 13 hearts, including 2–4, to score +'+200*factor+' for hearts and turn the pig positive. Exposing A♥ doubles all hearts.':
+      c==='JD'?'Adds 100 points to the hand of whoever takes it, or 200 if exposed.':
+      c==='QS'?'Costs 100 points, or 200 if exposed. Collect all 13 hearts to reverse the penalty. Whoever takes the pig leads the next hand.':
+      c==='TC'?'Multiplies the other scoring cards by '+2*factor+'. Alone it earns +'+50*factor+'. Even a zero-point heart cancels that bonus. Exposing 10♣ changes ×2 to ×4.':
+      'The player holding 2♠ leads the first hand with any legal card.'}</p>
+    {special.includes(c)&&<p>If exposed, you cannot play this card the first time its suit is led unless it is your only card of that suit.</p>}
+  </div>
+}
+
 function Card({c}:{c:string}){
   const rank=c[0]==='T'?'10':c[0]
-  return <span className={'card '+c[1]}><b>{rank}<br/>{icons[c[1]]}</b>
-    {c==='QS'?<img src="/static/pig.svg" alt=""/>:<em>{icons[c[1]]}</em>}
+  return <span data-card={c} className={'card '+c[1]}><b>{rank}<br/>{icons[c[1]]}</b>
+    {c==='QS'?<img src="/static/pig.svg" alt=""/>:c==='JD'?<Sheep/>:c==='TC'?<em className="mult">×2</em>:<em>{icons[c[1]]}</em>}
     <b>{rank}<br/>{icons[c[1]]}</b></span>
 }
 
@@ -77,6 +109,19 @@ function Replay({g}:{g:Table}){
 }
 
 function App(){
+  const [bySuit,sortSuit]=useState(localStorage.gongSort!=='rank')
+  const hold=useRef<number>(0)
+  const blocked=useRef(0)
+  function inspect(target:EventTarget){
+    const c=(target as Element).closest<HTMLElement>('[data-card]')?.dataset.card
+    if(c&&(special.includes(c)||c[1]==='H'||c==='2S'))return c
+  }
+  function cancel(){clearTimeout(hold.current)}
+  useEffect(()=>{
+    const key=(e:KeyboardEvent)=>{if(e.key==='Escape')show('')}
+    window.addEventListener('keydown',key)
+    return ()=>{cancel();window.removeEventListener('keydown',key)}
+  },[])
   const [g,set]=useState<Table|null>(null)
   const [name,setName]=useState(localStorage.playerName||'')
   const [mode,choose]=useState(invite?'join':'solo')
@@ -184,7 +229,16 @@ function App(){
       <div className="row"><b>Player</b><b>Hand / Total</b></div>
       {names.map((n,i)=><div className="row" key={i}>{n}{i===me?' · You':''}<b>{points(rounds[rounds.length-1].scores[i])} / {points(totals[i])}</b></div>)}
       {phase==='over'?<><p>{names.filter((_,i)=>totals[i]<=-1000).join(', ')} lost the match.</p><a className="primary" href="/">New game →</a></>:host?<button className="primary" onClick={()=>act('next')}>Next hand →</button>:<p>Waiting for next deal…</p>}</section>
-    return <main className="game">
+    const ordered=[...hand].sort((a,b)=>bySuit?suitRank(a)-suitRank(b)||cardRank(a)-cardRank(b):cardRank(a)-cardRank(b)||suitRank(a)-suitRank(b))
+    return <main className="game"
+      onContextMenu={e=>{const c=inspect(e.target);if(c){e.preventDefault();cancel();show('card'+c)}}}
+      onPointerDown={e=>{
+        cancel()
+        const c=inspect(e.target)
+        if(c&&e.pointerType!=='mouse')hold.current=window.setTimeout(()=>{blocked.current=Date.now()+900;show('card'+c)},480)
+      }}
+      onPointerCancel={cancel} onPointerUp={cancel}
+      onClickCapture={e=>{if(Date.now()<blocked.current)e.stopPropagation()}}>
       <div className="meta">Hand {rounds.length+1} &nbsp; · &nbsp; Trick {t.tricks.length+1}/13</div>
       <div className="surface"><section className="felt">
         {names.map((n,i)=><div key={i} className={'seat pos'+rel(i)+((exposing?!t.ready[i]:turn===i)?' current':'')}>
@@ -197,10 +251,13 @@ function App(){
       <div className="prompt"><strong>{heading}</strong>
       {exposing&&mine?<button className="primary" onClick={()=>act('expose',{cards:selected,handNo:rounds.length})}>{selected.length?'Expose '+selected.map(face).join(' '):'Pass'}</button>:
       <span>{mine?(t.trick.length?'Play a highlighted card':'Lead a trick'):''}</span>}</div>
-      <div className="hand" style={{'--count':hand.length} as React.CSSProperties}>{hand.map(c=>{
+      <div className="organize"><span>Right-click or hold a scoring card for details</span>
+        <div role="group" aria-label="Sort hand">{['Suit','Rank'].map((label,i)=><button key={label} aria-pressed={bySuit===(i===0)} onClick={()=>{sortSuit(i===0);localStorage.gongSort=i?'rank':'suit'}}>{label}</button>)}</div>
+      </div>
+      <div className="hand" style={{'--count':hand.length} as React.CSSProperties}>{ordered.map(c=>{
         const enabled=mine&&(exposing?special.includes(c):t.legal.includes(c))
-        return <button key={c} aria-label={face(c)} disabled={!enabled} className={selected.includes(c)?'picked':''}
-        onClick={()=>exposing?pick(selected.includes(c)?selected.filter(x=>x!==c):[...selected,c]):act('play',{card:c})}><Card c={c}/></button>
+        return <button key={c} aria-label={face(c)} aria-disabled={!enabled} className={selected.includes(c)?'picked':''}
+        onClick={()=>!enabled?undefined:exposing?pick(selected.includes(c)?selected.filter(x=>x!==c):[...selected,c]):act('play',{card:c})}><Card c={c}/></button>
       })}</div>
     </main>
   }
@@ -210,9 +267,9 @@ function App(){
     <button onClick={()=>show('rules')}>Rules</button></nav></header>
     {g?board(g):lobby}
     {(status||error)&&<button role="alert" className="notice" onClick={()=>fail('')}>{status||error+' ×'}</button>}
-    {modal&&<div className="veil" onClick={()=>show('')}><section className="paper dialog" role="dialog" onClick={e=>e.stopPropagation()}>
+    {modal&&<div className="veil" onClick={()=>{if(Date.now()>=blocked.current)show('')}}><section className="paper dialog" role="dialog" onClick={e=>e.stopPropagation()}>
       <button className="close" aria-label="Close" onClick={()=>show('')}>×</button>
-      {modal==='rules'?<Rules/>:g&&modal==='record'?<Replay g={g}/>:g&&<>
+      {modal.startsWith('card')?<CardInfo c={modal.slice(4)} shown={g?.shown||[]}/>:modal==='rules'?<Rules/>:g&&modal==='record'?<Replay g={g}/>:g&&<>
         <h2>Room {g.code}</h2>{roster(g)}
         {g.won&&<><h3>Scoring cards captured</h3>{g.won.map((w,i)=><p key={i}>{g.names[i]} · {w.filter(c=>special.includes(c)||c[1]==='H').map(face).join(' ')||'—'}</p>)}</>}
         <a href="/" className="primary">Return to lobby →</a></>}
