@@ -6,7 +6,7 @@ type Round = {scores:number[],tricks:Trick[],shown:string[]}
 type Table = {
   code:string, rev:number, me:number, online:number[], bots:number[], names:string[],
   level:string,phase:string, history:Round[], totals:number[], hand:string[], legal:string[],
-  counts:number[],won:string[][], ready:boolean[], turn:number, declarations:string[][],
+  counts:number[],live:number[],won:string[][], ready:boolean[], turn:number, declarations:string[][],
   shown:string[],trick:Trick,tricks:Trick[]
 }
 type Message = Record<string,unknown>
@@ -16,6 +16,29 @@ const face=(c:string)=>(c[0]==='T'?'10':c[0])+icons[c[1]]
 const points=(n:number)=>n>0?'+'+n:n
 const invite=new URLSearchParams(location.search).get('room')?.toUpperCase()||''
 const key=(code:string)=>'gongzhu:'+code
+
+function Captures({g}:{g:Table}){
+  const rankOrder='23456789TJQKA'
+  return <section className="captures" aria-label="Live scores">
+    <div className="line labels"><span>Player</span><span>Captured</span><span>Hand</span><span>Match</span></div>
+    {[0,1,2,3].map(offset=>{
+      const i=(g.me+offset)%4
+      const cards=g.won[i].filter(c=>special.includes(c)||c[1]==='H')
+      const hearts=cards.filter(c=>c[1]==='H').sort((a,b)=>rankOrder.indexOf(a[0])-rankOrder.indexOf(b[0]))
+      const n=g.live[i]
+      return <div key={i} className={'line '+(i===g.me?'self':'')}>
+        <strong>{i===g.me?'You':g.names[i]}</strong>
+        <div className="loot" aria-label={cards.map(face).join(' ')||'None'}>
+          {!cards.length&&'—'}
+          {cards.filter(c=>c[1]!=='H').map(c=><span key={c} className={c==='JD'?'ruby':''}>{face(c)}</span>)}
+          {!!hearts.length&&<span className="ruby">♥ {hearts.map(c=>c[0]==='T'?'10':c[0]).join(' ')}</span>}
+        </div>
+        <b className={n<0?'negative':n>0?'positive':''}>{points(n)}</b>
+        <span>{points(g.totals[i])}</span>
+      </div>
+    })}
+  </section>
+}
 
 function Card({c}:{c:string}){
   const rank=c[0]==='T'?'10':c[0]
@@ -29,7 +52,7 @@ function Rules(){
     <p>Four players, 13 cards each. Keep your score high. Anyone at −1,000 or below after a hand loses the match.</p>
     <h3>1 · Expose or pass</h3><p>Reveal any of the four special cards before play to double its effect for whoever captures it. When that suit is first led, you cannot play your exposed card unless it is your only card in that suit. You can discard it when void in another suit.</p>
     <h3>2 · Play a trick</h3><p>The holder of 2♠ starts with any legal card. After the first hand, whoever took Q♠ starts. Play counterclockwise. Follow suit if you can, otherwise play anything. Highest card of the led suit wins all four cards and leads next. Aces are high.</p>
-    <h3>3 · Count your captures</h3>
+    <h3>3 · Count your captures</h3><p>Hand shows your score if the hand ended now. Match counts completed hands only. Captured hearts share a single ♥ symbol.</p>
     <p>Q♠ Pig &nbsp; −100 &nbsp; / &nbsp; J♦ Sheep &nbsp; +100</p>
     <p>Hearts cost 50 for A, 40 for K, 30 for Q, 20 for J, 10 for each 5–10 and zero for 2–4. Exposing A♥ doubles all hearts. Take all 13 hearts to score +200 instead and turn the pig positive.</p>
     <p>10♣ doubles your points (×4 exposed). Alone it earns +50 (+100 exposed). Even a zero-point heart cancels the solo bonus.</p>
@@ -163,13 +186,14 @@ function App(){
       {phase==='over'?<><p>{names.filter((_,i)=>totals[i]<=-1000).join(', ')} lost the match.</p><a className="primary" href="/">New game →</a></>:host?<button className="primary" onClick={()=>act('next')}>Next hand →</button>:<p>Waiting for next deal…</p>}</section>
     return <main className="game">
       <div className="meta">Hand {rounds.length+1} &nbsp; · &nbsp; Trick {t.tricks.length+1}/13</div>
-      <section className="felt">
+      <div className="surface"><section className="felt">
         {names.map((n,i)=><div key={i} className={'seat pos'+rel(i)+((exposing?!t.ready[i]:turn===i)?' current':'')}>
-          <strong>{i===me?'You':n}</strong> <b>{points(totals[i])}</b>
+          <strong>{i===me?'You':n}</strong> <b>{points(t.live[i])}</b>
           <div>{!t.online.includes(i)&&!t.bots.includes(i)?'Away':exposing?(t.ready[i]?'Ready':'Choosing…'):t.counts[i]+' cards'} {t.declarations[i].map(face).join(' ')}</div>
         </div>)}
         {exposing?<div className="seal">拱猪</div>:<div className="cross">{t.trick.map(([i,c],j)=><div key={i} className={'tile pos'+rel(i)}><Card c={c}/>{j===0&&<small>Lead</small>}</div>)}</div>}
       </section>
+      <Captures g={t}/></div>
       <div className="prompt"><strong>{heading}</strong>
       {exposing&&mine?<button className="primary" onClick={()=>act('expose',{cards:selected,handNo:rounds.length})}>{selected.length?'Expose '+selected.map(face).join(' '):'Pass'}</button>:
       <span>{mine?(t.trick.length?'Play a highlighted card':'Lead a trick'):''}</span>}</div>

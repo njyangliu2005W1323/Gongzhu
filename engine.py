@@ -109,6 +109,7 @@ def public(g, seat):
     view["me"] = seat
     if g["phase"] != "lobby":
         view.update({k:g[k] for k in ("turn","trick","tricks","won","void","shown")})
+        view["live"] = [score(w,g["shown"]) for w in g["won"]]
         view["counts"] = list(map(len,g["hands"]))
         view["hand"] = g["hands"][seat]
         view["ready"] = [d is not None for d in g["declarations"]]
